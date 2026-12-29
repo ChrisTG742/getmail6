@@ -326,12 +326,13 @@ arguments = ("-f", "%(sender)", "${HOME}/.mymdarc")
 #
 #    getmail-gmail-xoauth-tokens --init /path-to-your-users-getmail-directory/<email>.json
 #
-# It will ask you to visit a http url.
-# On the browser:
+# It prints a URL. Open it in a browser. There:
 # - There will be a warning "Google hasn't verified this app": continue.
 # - Then there will be the consent screen: continue.
 #
-# getmail-gmail-xoauth-tokens will update the <email>.json file.
+# getmail-gmail-xoauth-tokens saves the tokens to the <email>.json file.
+# It is finished when it prints "Success". If the browser runs on another machine,
+# see the notes in step 3 of example 13.
 #
 # Unfortunately this Step 3 needs to be repeated regularly.
 # Therefore on should better opt for an google generated "app password".
@@ -399,18 +400,23 @@ password_command = ("getmail-gmail-xoauth-tokens", "/path/to/your/users/getmail/
 #
 #    getmail-gmail-xoauth-tokens --init /path-to-your-users-getmail-directory/microsoft.json
 #
-# This will give you a URL you need to open in a browser.
-# Opening this URL will generate a HTTP-redirect that connects back and updates the json file.
-# Note: The script starts a local HTTP-server listening on http://localhost:8083.
-# If you connect from a remote machine, you will need to forward that port to your local
-# machine, so that the server can be reached via localhost:8083 on the machine running the browser.
-# (You only need to do this once.)
+# The script prints a URL and then waits on http://localhost:8083 for the answer.
+# Open the URL in a browser, log in and grant access. The browser is then
+# redirected to http://localhost:8083, which passes an authorization code to the script.
+# The script exchanges this code for the tokens and saves them to the microsoft.json file.
+# It is finished when it prints "Success". If it prints an error, nothing was saved.
+# To use another port, add e.g. "--port 8090".
 #
-# getmail-gmail-xoauth-tokens is waiting for the reconnect with the URL that contains the verification code.
-# Once it received the callback
+# If the browser runs on another machine than the script, localhost:8083 in the
+# browser does not reach the script. There are two ways to handle this:
 #
-# getmail-gmail-xoauth-tokens will update the microsoft.json file. The json file
-# will now contain the required tokens.
+# - Without port forwarding: press Ctrl+C while the script is waiting. Open the URL
+#   and grant access. The browser then shows an error page, which is expected.
+#   Copy the complete address from its address bar and paste it into the terminal.
+# - With port forwarding: before opening the URL, forward the port from the machine
+#   with the browser, e.g. "ssh -L 8083:localhost:8083 user@getmail-machine".
+#
+# This is only needed for --init, not when getmail fetches mail.
 #
 # Step 4: Update the `[retriever] `section of the rc file.
 
@@ -475,18 +481,23 @@ password_command = ("getmail-gmail-xoauth-tokens", "/path-to-your-users-getmail-
 #
 #    getmail-gmail-xoauth-tokens --init /path-to-your-users-getmail-directory/microsoft.json
 #
-# This will give you a URL you need to open in a browser.
-# Opening this URL will generate a HTTP-redirect that connects back and updates the json file.
-# Note: The script starts a local HTTP-server listening on http://localhost:8083.
-# If you connect from a remote machine, you will need to forward that port to your local
-# machine, so that the server can be reached via localhost:8083 on the machine running the browser.
-# (You only need to do this once.)
+# The script prints a URL and then waits on http://localhost:8083 for the answer.
+# Open the URL in a browser, log in and grant access. The browser is then
+# redirected to http://localhost:8083, which passes an authorization code to the script.
+# The script exchanges this code for the tokens and saves them to the microsoft.json file.
+# It is finished when it prints "Success". If it prints an error, nothing was saved.
+# To use another port, add e.g. "--port 8090".
 #
-# getmail-gmail-xoauth-tokens is waiting for the reconnect with the URL that contains the verification code.
-# Once it received the callback
+# If the browser runs on another machine than the script, localhost:8083 in the
+# browser does not reach the script. There are two ways to handle this:
 #
-# getmail-gmail-xoauth-tokens will update the microsoft.json file. The json file
-# will now contain the required tokens.
+# - Without port forwarding: press Ctrl+C while the script is waiting. Open the URL
+#   and grant access. The browser then shows an error page, which is expected.
+#   Copy the complete address from its address bar and paste it into the terminal.
+# - With port forwarding: before opening the URL, forward the port from the machine
+#   with the browser, e.g. "ssh -L 8083:localhost:8083 user@getmail-machine".
+#
+# This is only needed for --init, not when getmail fetches mail.
 #
 # Step 4: Update the `[retriever] `section of the rc file.
 
