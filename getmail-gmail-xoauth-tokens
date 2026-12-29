@@ -40,25 +40,47 @@ force_local_redirect = True
 def get_code(url):
     urlparsed = urlparse.urlparse(url)
     query_parsed = urlparse.parse_qs(urlparsed.query)
-    try:
-        code = query_parsed["code"][0]
-    except KeyError:
-        code = query_parsed["approvalCode"][0]
-    return code
+    for name in ("code", "approvalCode"):
+        if name in query_parsed:
+            return query_parsed[name][0]
+    return None
+
+def get_error(url):
+    """Return the reason the provider gives if it did not grant access, else None."""
+    query_parsed = urlparse.parse_qs(urlparse.urlparse(url).query)
+    if "error" not in query_parsed:
+        return None
+    return ': '.join(query_parsed["error"] + query_parsed.get("error_description", []))
 
 # Local webserver nonsense required to receive code from redirect
 class OAuthRedirectHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         code = get_code(self.path)
+        error = get_error(self.path)
+        if code is None and error is None:
+            # not the redirect, e.g. the browser asks for /favicon.ico
+            self.send_error(404)
+            return
         self.server.oauth_code = code
+        self.server.oauth_error = error
+        if code is None:
+            text = b"Access was not granted."
+        else:
+            text = b"Authorization code received."
         self.send_response(200)
         self.send_header("Content-type", "text/html")
         self.end_headers()
-        self.wfile.write(b"<html><head></head><body><h2>Your json file is updated.</h2></body></html>")
+        self.wfile.write(b"<html><head></head><body><h2>" + text
+                         + b" Please return to the terminal.</h2></body></html>")
+
+    def log_message(self, format, *args):
+        # The default writes the request, including the code, to the terminal.
+        pass
 
 class OAuthRedirectServer(HTTPServer):
     def __init__(self, port):
         self.oauth_code = None
+        self.oauth_error = None
         HTTPServer.__init__(self, ("localhost", int(port)), OAuthRedirectHandler)
         self.timeout = None
 
@@ -105,8 +127,9 @@ class OAuth2(object):
             return json.loads(response)
         except urlliberror.HTTPError as httpError:
             error = httpError.read().decode()
-            print("error: " + error)
-            sys.exit(1)
+            sys.exit("error: %s answered: %s" % (url, error))
+        except urlliberror.URLError as urlError:
+            sys.exit("error: could not reach %s (%s)" % (url, urlError.reason))
 
     def update_config(self, d):
         self.data['access_token'] = d['access_token']
@@ -161,24 +184,33 @@ if __name__ == '__main__':
     auth = OAuth2(args.tokenfile)
 
     if args.init:
-        interrupted = False
-        print("Visit this url to obtain a verification code:")
+        print("Open this URL in a browser and grant access:\n")
         print("    %s\n" % auth.code_url(args.port))
-        if not auth.copy('redirect_uri') or force_local_redirect:
-            print("Press Ctrl+C if you are installing getmail on a device without a browser.")
+        code = error = None
+        paste = bool(auth.copy('redirect_uri')) and not force_local_redirect
+        if not paste:
             oauthd = OAuthRedirectServer(args.port)
+            print("Waiting for the browser to return to http://localhost:%s/ ..." % args.port)
+            print("If the browser runs on another device, press Ctrl+C here "
+                  "to enter the address by hand.", flush=True)
             try:
-                oauthd.handle_request()
-                auth.init_tokens(oauthd.oauth_code, args.port)
-            except:
-                interrupted = True
+                while oauthd.oauth_code is None and oauthd.oauth_error is None:
+                    oauthd.handle_request()
+                code, error = oauthd.oauth_code, oauthd.oauth_error
+            except KeyboardInterrupt:
+                paste = True
             finally:
                 oauthd.server_close()
-        if (auth.copy('redirect_uri') and not force_local_redirect) or interrupted:
-            print("Please paste the response from the address bar of the browser you used for the url above:")
+        if paste:
+            print("\nAfter granting access, the browser may show an error page. That is expected.")
+            print("Copy the complete address from its address bar and paste it here:")
             urlinput = input()
-            code = get_code(urlinput)
-            auth.init_tokens(code,args.port)
+            code, error = get_code(urlinput), get_error(urlinput)
+        if code is None:
+            sys.exit("error: access was not granted (%s)" % error if error else
+                     "error: the address contains no authorization code")
+        auth.init_tokens(code, args.port)
+        print("\nSuccess: the tokens were saved to %s" % args.tokenfile)
         print("\naccess token\n")
 
     print("%s" % auth.token())
