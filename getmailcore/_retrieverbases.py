@@ -1620,7 +1620,7 @@ class IMAPRetrieverBase(RetrieverSkeleton):
                 with open(f) as C:
                     for line in C:
                         try:
-                            (mailbox, uidvalidity, uid) = line.split(" ")
+                            (mailbox, uidvalidity, uid) = line.rsplit(" ", 2)
                             if mailbox == self.mailbox:
                                 self._uidmaxset(uidvalidity,uid)
                         except:
@@ -1640,7 +1640,8 @@ class IMAPRetrieverBase(RetrieverSkeleton):
             try:
                 with open(f) as C:
                     for line in C:
-                        mailbox, _, _ = line.split(" ")
+                        # the mailbox name can contain spaces
+                        mailbox, _, _ = line.rsplit(" ", 2)
                         uidcache[mailbox] = line
             except FileNotFoundError:
                 pass
@@ -1713,6 +1714,11 @@ class IMAPRetrieverBase(RetrieverSkeleton):
             # use *last* EXISTS returned
             msgcount = int(msgcount[-1])
             uidvalidity = self.conn.response('UIDVALIDITY')[1][0]
+        except imaplib.IMAP4.readonly as o:
+            # a subclass of abort, but a new session does not help
+            raise getmailOperationError('IMAP error (%s)' % o)
+        except imaplib.IMAP4.abort as o:
+            raise getmailSessionAbortError('IMAP error (%s)' % o)
         except imaplib.IMAP4.error as o:
             raise getmailOperationError('IMAP error (%s)' % o)
         except (IndexError, ValueError) as o:
